@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>RideWave Map</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <!-- ✅ NO API KEY NEEDED FOR THIS DEMO -->
+    <script src="https://maps.googleapis.com/maps/api/js"></script>
+
+    <style>
+        body { font-family: Arial; text-align: center; }
+        #map { height: 500px; width: 90%; margin: auto; }
+        button { padding:10px 20px; font-size:16px; margin:10px; }
+    </style>
+</head>
+<body>
+
+<h1>🚖 RideWave Live Tracking</h1>
+<button onclick="bookRide()">Book Ride</button>
+
+<div id="map"></div>
+<h2 id="status">Trip Status: Waiting...</h2>
+
+<script>
+let map;
+let driverMarker;
+
+// ✅ MAP INIT FIRST
+function initMap() {
+    map = new google.maps.Map(document.getElementById("map"), {
+        zoom: 13,
+        center: { lat: 28.61, lng: 77.23 }
+    });
+
+    connectSocket();   // connect AFTER map ready
+}
+
+function connectSocket(){
+    let socket = new SockJS('/ws');
+    let stomp = Stomp.over(socket);
+
+    stomp.connect({}, function () {
+
+        stomp.subscribe('/topic/driver-location', function (msg) {
+
+            let d = JSON.parse(msg.body);
+            let pos = { lat: d.lat, lng: d.lng };
+
+            if (!driverMarker) {
+                driverMarker = new google.maps.Marker({
+                    position: pos,
+                    map: map,
+                    title: d.name
+                });
+            } else {
+                driverMarker.setPosition(pos);
+            }
+
+            map.panTo(pos);
+        });
+
+        stomp.subscribe('/topic/trip-status', function (msg) {
+            document.getElementById("status").innerText =
+                "Trip Status: " + msg.body;
+        });
+
+    });
+}
+
+function bookRide() {
+    fetch('/trip/book?riderId=1&lat=28.61&lng=77.23', {
+        method: 'POST'
+    })
+    .then(res => res.text())
+    .then(data => {
+        document.getElementById("status").innerText =
+            "Trip Status: " + data;
+    });
+}
+
+window.onload = initMap;
+</script>
+
+</body>
+</html>
